@@ -1,0 +1,24 @@
+{
+  "name": "foundit-server",
+  "version": "1.0.0",
+  "description": "FoundIt backend API built with Express.js",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cloudinary": "^2.12.1",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^9.13.7",
+    "morgan": "^1.10.0",
+    "multer": "^2.5.0",
+    "zod": "^4.6.7"
+  }
+}

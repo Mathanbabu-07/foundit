@@ -1,0 +1,62 @@
+:root {
+  /* Core palette: Navy, white, cool slate, teal & blue accents */
+  --color-navy-950: #0b192c;
+  --color-navy-900: #11243f;
+  --color-navy-800: #1b3456;
+  --color-navy-700: #29466d;
+
+  --color-white: #ffffff;
+  --color-surface-subtle: #f6f8fb;
+  --color-surface-muted: #eef2f7;
+
+  --color-border: #e2e8f0;
+  --color-border-strong: #cbd5e1;
+
+  --color-text-primary: #0b192c;
+  --color-text-secondary: #475569;
+  --color-text-muted: #64748b;
+  --color-text-inverse: #f8fafc;
+  --color-text-inverse-muted: #b6c4d8;
+
+  --color-blue-600: #2563eb;
+  --color-blue-700: #1d4ed8;
+  --color-blue-50: #eff6ff;
+  --color-blue-100: #dbeafe;
+
+  --color-teal-600: #0d9488;
+  --color-teal-500: #14b8a6;
+  --color-teal-400: #2dd4bf;
+  --color-teal-50: #f0fdfa;
+  --color-teal-200: #99f6e4;
+
+  --color-amber-600: #b45309;
+  --color-amber-50: #fffbeb;
+  --color-amber-200: #fde68a;
+
+  --color-danger-600: #b91c1c;
+  --color-danger-50: #fef2f2;
+  --color-danger-200: #fecaca;
+
+  /* Typography */
+  --font-display: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+
+  /* Radii (intentional hierarchy) */
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+
+  /* Elevation */
+  --shadow-xs: 0 1px 2px rgba(11, 25, 44, 0.05);
+  --shadow-sm: 0 4px 12px rgba(11, 25, 44, 0.06);
+  --shadow-lg: 0 24px 48px -18px rgba(11, 25, 44, 0.22);
+
+  /* Layout */
+  --container-max: 1160px;
+  --nav-height: 72px;
+
+  /* Transitions */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
