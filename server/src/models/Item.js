@@ -1,5 +1,17 @@
 import mongoose from 'mongoose';
 
+const aiAttributesSchema = new mongoose.Schema(
+  {
+    itemType: { type: String, trim: true, default: null },
+    category: { type: String, trim: true, default: null },
+    color: { type: [String], default: [] },
+    brand: { type: String, trim: true, default: null },
+    specialMarks: { type: [String], default: [] },
+    description: { type: String, trim: true, default: null },
+  },
+  { _id: false },
+);
+
 const itemSchema = new mongoose.Schema(
   {
     createdBy: {
@@ -61,7 +73,22 @@ const itemSchema = new mongoose.Schema(
       index: true,
     },
     aiAttributes: {
-      type: Object,
+      type: aiAttributesSchema,
+      default: null,
+    },
+    aiAnalysisStatus: {
+      type: String,
+      enum: ['PENDING', 'COMPLETED', 'FAILED'],
+      default: 'PENDING',
+      index: true,
+    },
+    aiAnalyzedAt: {
+      type: Date,
+      default: null,
+    },
+    aiModel: {
+      type: String,
+      trim: true,
       default: null,
     },
     embedding: {
@@ -92,6 +119,21 @@ itemSchema.methods.toPublicJSON = function toPublicJSON() {
           id: this.createdBy?.toString?.() || String(this.createdBy),
         };
 
+  const publicAiAttributes = this.aiAttributes
+    ? {
+        itemType: this.aiAttributes.itemType ?? null,
+        category: this.aiAttributes.category ?? null,
+        color: Array.isArray(this.aiAttributes.color)
+          ? this.aiAttributes.color
+          : [],
+        brand: this.aiAttributes.brand ?? null,
+        specialMarks: Array.isArray(this.aiAttributes.specialMarks)
+          ? this.aiAttributes.specialMarks
+          : [],
+        description: this.aiAttributes.description ?? null,
+      }
+    : null;
+
   return {
     id: this._id.toString(),
     createdBy: populatedCreator,
@@ -103,6 +145,10 @@ itemSchema.methods.toPublicJSON = function toPublicJSON() {
     location: this.location,
     reportedAt: this.reportedAt,
     status: this.status,
+    aiAttributes: publicAiAttributes,
+    aiAnalysisStatus: this.aiAnalysisStatus || 'PENDING',
+    aiAnalyzedAt: this.aiAnalyzedAt || null,
+    aiModel: this.aiModel || null,
     createdAt: this.createdAt,
     updatedAt: this.updatedAt,
   };

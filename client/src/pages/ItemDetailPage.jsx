@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import AiAttributesPanel from '../components/AiAttributesPanel.jsx';
 import Button from '../components/Button.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import {
@@ -13,6 +14,7 @@ import {
 import { formatItemDate } from '../constants/items.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import {
+  analyzeItemReport,
   deleteItemReport,
   fetchItemById,
   updateItemStatus,
@@ -31,6 +33,8 @@ export default function ItemDetailPage() {
   const [notice, setNotice] = useState(location.state?.notice || '');
   const [actionError, setActionError] = useState('');
   const [isUpdating, setIsUpdating] = useState(false);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [analysisError, setAnalysisError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -85,6 +89,30 @@ export default function ItemDetailPage() {
       setActionError(err.message || 'Failed to update report status.');
     } finally {
       setIsUpdating(false);
+    }
+  };
+
+  const handleAnalyze = async () => {
+    if (!item || isAnalyzing) return;
+    setIsAnalyzing(true);
+    setAnalysisError('');
+    setNotice('');
+
+    try {
+      const result = await analyzeItemReport(item.id);
+      if (result?.data?.item) {
+        setItem(result.data.item);
+        setNotice('AI image analysis updated successfully.');
+      }
+    } catch (err) {
+      setAnalysisError(
+        err.message || 'AI image analysis failed. Please try again later.',
+      );
+      setItem((prev) =>
+        prev ? { ...prev, aiAnalysisStatus: 'FAILED' } : prev,
+      );
+    } finally {
+      setIsAnalyzing(false);
     }
   };
 
@@ -226,6 +254,14 @@ export default function ItemDetailPage() {
                 </dd>
               </div>
             </dl>
+
+            <AiAttributesPanel
+              item={item}
+              isOwner={isOwner}
+              isAnalyzing={isAnalyzing}
+              analysisError={analysisError}
+              onRetry={handleAnalyze}
+            />
 
             {!isLost ? (
               <div className="secret-box">

@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import Item from '../models/Item.js';
 import ItemSecret from '../models/ItemSecret.js';
+import { analyzeItemImage } from '../services/geminiVisionService.js';
 import {
   deleteImageFromCloudinary,
   uploadImageBuffer,
@@ -12,6 +13,8 @@ import {
   listItemsQuerySchema,
   updateItemStatusSchema,
 } from '../validators/itemValidator.js';
+
+const activeAnalyses = new Set();
 
 const formatZodIssues = (zodError) =>
   zodError.issues.map((issue) => ({
@@ -64,10 +67,32 @@ export const createItem = async (req, res, next) => {
     uploadedAsset = await uploadImageBuffer(req.file);
 
     // Prepare encrypted secret before writing DB documents for FOUND reports
+    // (never sent to Gemini Vision)
     const encryptedSecret =
       kind === 'FOUND' ? encryptText(privateDetail) : null;
 
-    // Persist public item document
+    // Run Gemini Vision analysis on the uploaded image buffer.
+    // Failures must never block item report creation.
+    let aiAttributes = null;
+    let aiAnalysisStatus = 'PENDING';
+    let aiAnalyzedAt = null;
+    let aiModel = null;
+
+    try {
+      const analysis = await analyzeItemImage({
+        buffer: req.file.buffer,
+        mimeType: req.file.mimetype,
+      });
+      aiAttributes = analysis.attributes;
+      aiAnalysisStatus = 'COMPLETED';
+      aiAnalyzedAt = new Date();
+      aiModel = analysis.model;
+    } catch (aiError) {
+      console.error('Gemini Vision analysis failed during item creation:', aiError.message);
+      aiAnalysisStatus = 'FAILED';
+    }
+
+    // Persist public item document (user's original description is preserved)
     createdItem = await Item.create({
       createdBy: req.userId,
       kind,
@@ -79,6 +104,10 @@ export const createItem = async (req, res, next) => {
       location,
       reportedAt: new Date(reportedAt),
       status: 'OPEN',
+      aiAttributes,
+      aiAnalysisStatus,
+      aiAnalyzedAt,
+      aiModel,
     });
 
     // Store encrypted private detail in separate collection for FOUND reports only
@@ -93,7 +122,10 @@ export const createItem = async (req, res, next) => {
 
     return res.status(201).json({
       success: true,
-      message: `${kind === 'LOST' ? 'Lost' : 'Found'} item report created successfully.`,
+      message:
+        aiAnalysisStatus === 'COMPLETED'
+          ? `${kind === 'LOST' ? 'Lost' : 'Found'} item report created with AI image analysis.`
+          : `${kind === 'LOST' ? 'Lost' : 'Found'} item report created. AI image analysis can be retried from the item page.`,
       data: {
         item: createdItem.toPublicJSON(),
       },
@@ -114,6 +146,82 @@ export const createItem = async (req, res, next) => {
     }
 
     return next(error);
+  }
+};
+
+export const analyzeItem = async (req, res, next) => {
+  const itemId = req.params.id;
+  let lockAcquired = false;
+
+  try {
+    ensureValidObjectId(itemId);
+
+    const item = await Item.findById(itemId).populate('createdBy', 'name');
+    if (!item) {
+      return next(new ApiError(404, 'Item report not found.'));
+    }
+
+    const ownerId =
+      typeof item.createdBy === 'object' && item.createdBy?._id
+        ? item.createdBy._id.toString()
+        : item.createdBy?.toString();
+
+    if (ownerId !== req.userId) {
+      return next(
+        new ApiError(403, 'Only the item owner can request AI analysis.'),
+      );
+    }
+
+    if (activeAnalyses.has(itemId)) {
+      return next(
+        new ApiError(
+          409,
+          'AI analysis is already in progress for this item. Please wait a moment.',
+        ),
+      );
+    }
+
+    activeAnalyses.add(itemId);
+    lockAcquired = true;
+
+    item.aiAnalysisStatus = 'PENDING';
+    await item.save();
+
+    try {
+      const analysis = await analyzeItemImage({ imageUrl: item.imageUrl });
+      item.aiAttributes = analysis.attributes;
+      item.aiAnalysisStatus = 'COMPLETED';
+      item.aiAnalyzedAt = new Date();
+      item.aiModel = analysis.model;
+      await item.save();
+
+      return res.status(200).json({
+        success: true,
+        message: 'AI image analysis completed successfully.',
+        data: {
+          item: item.toPublicJSON(),
+        },
+      });
+    } catch (aiError) {
+      console.error(`Gemini Vision re-analysis failed for item ${itemId}:`, aiError.message);
+      item.aiAnalysisStatus = 'FAILED';
+      await item.save();
+
+      return res.status(502).json({
+        success: false,
+        message:
+          'AI image analysis failed. Your item report is saved safely — please try again later.',
+        data: {
+          item: item.toPublicJSON(),
+        },
+      });
+    }
+  } catch (error) {
+    return next(error);
+  } finally {
+    if (lockAcquired) {
+      activeAnalyses.delete(itemId);
+    }
   }
 };
 

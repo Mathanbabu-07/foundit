@@ -29,4 +29,9 @@ export const env = {
   privateDataEncryptionKey:
     process.env.PRIVATE_DATA_ENCRYPTION_KEY?.trim() || '',
   uploadMaxBytes: 5 * 1024 * 1024, // 5 MB
+  gemini: {
+    apiKey: process.env.GEMINI_API_KEY?.trim() || '',
+    visionModel: process.env.GEMINI_VISION_MODEL?.trim() || 'gemini-2.5-flash',
+    timeoutMs: 60000,
+  },
 };

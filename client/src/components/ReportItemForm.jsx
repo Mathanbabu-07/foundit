@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   ALLOWED_IMAGE_TYPES,
   ITEM_CATEGORIES,
   MAX_IMAGE_BYTES,
   getTodayInputDate,
 } from '../constants/items.js';
-import { createItemReport } from '../services/itemService.js';
+import {
+  analyzeItemReport,
+  createItemReport,
+} from '../services/itemService.js';
+import AiAttributesPanel from './AiAttributesPanel.jsx';
 import Button from './Button.jsx';
 import {
   AlertCircleIcon,
@@ -25,7 +29,6 @@ const formatFileSize = (bytes) => {
 
 export default function ReportItemForm({ kind }) {
   const isFound = kind === 'FOUND';
-  const navigate = useNavigate();
   const fileInputRef = useRef(null);
   const submittingRef = useRef(false);
 
@@ -45,6 +48,9 @@ export default function ReportItemForm({ kind }) {
   const [successMessage, setSuccessMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [createdItem, setCreatedItem] = useState(null);
+  const [isRetryingAi, setIsRetryingAi] = useState(false);
+  const [retryError, setRetryError] = useState('');
 
   useEffect(() => {
     return () => {
@@ -175,19 +181,12 @@ export default function ReportItemForm({ kind }) {
         }
       });
 
-      const createdItem = result?.data?.item;
+      const savedItem = result?.data?.item;
+      setCreatedItem(savedItem || null);
       setSuccessMessage(
-        `${isFound ? 'Found' : 'Lost'} item report published successfully.`,
+        result?.message ||
+          `${isFound ? 'Found' : 'Lost'} item report published successfully.`,
       );
-
-      if (createdItem?.id) {
-        navigate(`/items/${createdItem.id}`, {
-          replace: true,
-          state: { notice: 'Item report published successfully.' },
-        });
-      } else {
-        navigate('/my-reports', { replace: true });
-      }
     } catch (error) {
       if (Array.isArray(error.details) && error.details.length > 0) {
         const serverFieldErrors = {};
@@ -207,6 +206,117 @@ export default function ReportItemForm({ kind }) {
       setIsSubmitting(false);
     }
   };
+
+  const handleRetryAnalysis = async () => {
+    if (!createdItem?.id || isRetryingAi) return;
+    setIsRetryingAi(true);
+    setRetryError('');
+
+    try {
+      const result = await analyzeItemReport(createdItem.id);
+      if (result?.data?.item) {
+        setCreatedItem(result.data.item);
+        setSuccessMessage('AI image analysis completed successfully.');
+      }
+    } catch (error) {
+      setRetryError(
+        error.message || 'AI image analysis failed. Please try again later.',
+      );
+      setCreatedItem((prev) =>
+        prev ? { ...prev, aiAnalysisStatus: 'FAILED' } : prev,
+      );
+    } finally {
+      setIsRetryingAi(false);
+    }
+  };
+
+  const resetForAnother = () => {
+    clearSelectedFile();
+    setCreatedItem(null);
+    setSuccessMessage('');
+    setApiError('');
+    setRetryError('');
+    setUploadProgress(0);
+    setFieldErrors({});
+    setFormData({
+      title: '',
+      category: ITEM_CATEGORIES[0],
+      description: '',
+      location: '',
+      reportedAt: getTodayInputDate(),
+      privateDetail: '',
+    });
+  };
+
+  if (createdItem) {
+    return (
+      <section className="items-page">
+        <div className="container">
+          <div className="report-shell">
+            <Link to="/dashboard" className="report-back">
+              <ArrowLeftIcon />
+              Back to dashboard
+            </Link>
+
+            <div className="report-card">
+              <div className="notice notice--success" role="status">
+                <div className="notice__content">
+                  <CheckCircleIcon />
+                  <span>{successMessage}</span>
+                </div>
+              </div>
+
+              <div className="report-summary">
+                <div className="report-summary__media">
+                  <img
+                    src={createdItem.imageUrl}
+                    alt={createdItem.title}
+                    className="report-summary__img"
+                  />
+                </div>
+                <div className="report-summary__info">
+                  <div className="detail-panel__badges">
+                    <span
+                      className={`item-badge ${isFound ? 'item-badge--found' : 'item-badge--lost'}`}
+                    >
+                      {isFound ? 'Found' : 'Lost'}
+                    </span>
+                    <span className="item-badge item-badge--open">Open</span>
+                  </div>
+                  <h1 className="detail-panel__title">{createdItem.title}</h1>
+                  <p className="detail-panel__description">
+                    {createdItem.description}
+                  </p>
+                </div>
+              </div>
+
+              <div style={{ marginTop: '1.5rem' }}>
+                <AiAttributesPanel
+                  item={createdItem}
+                  isOwner
+                  isAnalyzing={isRetryingAi}
+                  analysisError={retryError}
+                  onRetry={handleRetryAnalysis}
+                />
+              </div>
+
+              <div className="report-form__actions" style={{ marginTop: '1.5rem' }}>
+                <Button variant="outline" onClick={resetForAnother}>
+                  Submit another report
+                </Button>
+                <Button to="/my-reports" variant="outline">
+                  My reports
+                </Button>
+                <Button to={`/items/${createdItem.id}`} variant="primary">
+                  View item page
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="items-page">
@@ -241,15 +351,6 @@ export default function ReportItemForm({ kind }) {
                 <div className="notice__content">
                   <AlertCircleIcon />
                   <span>{apiError}</span>
-                </div>
-              </div>
-            ) : null}
-
-            {successMessage ? (
-              <div className="notice notice--success" role="status">
-                <div className="notice__content">
-                  <CheckCircleIcon />
-                  <span>{successMessage}</span>
                 </div>
               </div>
             ) : null}
@@ -453,8 +554,8 @@ export default function ReportItemForm({ kind }) {
                     disabled={isSubmitting}
                   />
                   <span className="form-hint">
-                    Encrypted with AES-256-GCM and stored separately from the
-                    public listing.
+                    Encrypted with AES-256-GCM and stored separately. Never sent
+                    to AI or shown publicly.
                   </span>
                   {fieldErrors.privateDetail ? (
                     <span className="form-error">
@@ -465,18 +566,21 @@ export default function ReportItemForm({ kind }) {
               ) : null}
 
               {isSubmitting ? (
-                <div className="form-field">
+                <div className="ai-progress-box" aria-live="polite">
                   <div className="upload-progress" aria-label="Upload progress">
                     <div
                       className="upload-progress__fill"
                       style={{ width: `${Math.max(uploadProgress, 8)}%` }}
                     />
                   </div>
-                  <span className="form-hint">
-                    {uploadProgress < 100
-                      ? `Uploading image (${uploadProgress}%)...`
-                      : 'Saving report securely...'}
-                  </span>
+                  <div className="ai-panel__loading" style={{ padding: 0 }}>
+                    <span className="spinner spinner--dark" aria-hidden="true" />
+                    <span>
+                      {uploadProgress < 100
+                        ? `Uploading image (${uploadProgress}%)...`
+                        : 'FoundIt is analyzing the photograph with AI...'}
+                    </span>
+                  </div>
                 </div>
               ) : null}
 
@@ -497,7 +601,7 @@ export default function ReportItemForm({ kind }) {
                   {isSubmitting ? (
                     <>
                       <span className="spinner" aria-hidden="true" />
-                      Publishing...
+                      {uploadProgress < 100 ? 'Uploading...' : 'Analyzing photo...'}
                     </>
                   ) : isFound ? (
                     'Publish found report'

@@ -12,6 +12,12 @@ export const errorHandler = (err, _req, res, _next) => {
   let message = err.message || 'Internal server error';
   let details = err.details;
 
+  // Invalid JSON request body (e.g. malformed payload)
+  if (err?.type === 'entity.parse.failed') {
+    statusCode = 400;
+    message = 'Invalid JSON request body.';
+  }
+
   // Multer upload errors
   if (err instanceof multer.MulterError) {
     statusCode = 400;

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  analyzeItem,
   createItem,
   deleteItem,
   getItemById,
@@ -14,6 +15,7 @@ const router = Router();
 router.get('/', getItems);
 router.get('/:id', getItemById);
 router.post('/', authMiddleware, uploadSingleImage, createItem);
+router.post('/:id/analyze', authMiddleware, analyzeItem);
 router.patch('/:id/status', authMiddleware, updateItemStatus);
 router.delete('/:id', authMiddleware, deleteItem);
 
