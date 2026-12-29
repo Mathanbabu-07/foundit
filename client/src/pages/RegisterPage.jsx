@@ -9,6 +9,7 @@ import {
   EyeOffIcon,
 } from '../components/Icons.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useToast } from '../context/ToastContext.jsx';
 import './Auth.css';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -16,6 +17,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export default function RegisterPage() {
   const { register, isAuthenticated, isLoading } = useAuth();
   const navigate = useNavigate();
+  const toast = useToast();
 
   const [formData, setFormData] = useState({
     name: '',
@@ -41,17 +43,17 @@ export default function RegisterPage() {
   const validate = () => {
     const errors = {};
     if (!formData.name.trim()) {
-      errors.name = 'Name cannot be empty.';
+      errors.name = 'Enter your name.';
     }
     if (!formData.email.trim()) {
-      errors.email = 'Email is required.';
+      errors.email = 'Enter your email address.';
     } else if (!EMAIL_PATTERN.test(formData.email.trim())) {
       errors.email = 'Enter a valid email address.';
     }
     if (!formData.password) {
-      errors.password = 'Password is required.';
+      errors.password = 'Create a password.';
     } else if (formData.password.length < 8) {
-      errors.password = 'Password must contain at least 8 characters.';
+      errors.password = 'Password must be at least 8 characters.';
     }
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
@@ -70,6 +72,7 @@ export default function RegisterPage() {
         email: formData.email.trim(),
         password: formData.password,
       });
+      toast.success('Account created.');
       navigate('/dashboard', { replace: true });
     } catch (error) {
       if (Array.isArray(error.details) && error.details.length > 0) {
@@ -81,7 +84,9 @@ export default function RegisterPage() {
         });
         setFieldErrors(nextFieldErrors);
       }
-      setApiError(error.message || 'Unable to create account. Please try again.');
+      setApiError(
+        error.message || 'Could not create your account. Please try again.',
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -97,25 +102,25 @@ export default function RegisterPage() {
                 <BrandMark />
                 <span>FoundIt</span>
               </Link>
-              <h2 className="auth-aside__title">Create your FoundIt account</h2>
+              <h2 className="auth-aside__title">Create your account</h2>
               <p className="auth-aside__body">
-                Set up your verified profile now so you are ready to report lost
-                or found items once Phase 3 goes live.
+                Start reporting lost or found items, get automatic match
+                suggestions, and verify ownership safely.
               </p>
             </div>
 
             <ul className="auth-aside__list">
               <li>
                 <CheckCircleIcon size={18} />
-                Passwords are salted and hashed before saving
+                Report items in under a minute
               </li>
               <li>
                 <CheckCircleIcon size={18} />
-                Email addresses are validated and kept unique
+                Automatic photo descriptions
               </li>
               <li>
                 <CheckCircleIcon size={18} />
-                Instant sign-in with signed JWT tokens
+                Private details stay hidden until verified
               </li>
             </ul>
           </aside>
@@ -124,7 +129,7 @@ export default function RegisterPage() {
             <div className="auth-card__header">
               <h1 className="auth-card__title">Create account</h1>
               <p className="auth-card__subtitle">
-                Start with your name, email, and a secure password.
+                Enter your name, email, and a password to get started.
               </p>
             </div>
 
@@ -210,7 +215,7 @@ export default function RegisterPage() {
 
               <Button
                 type="submit"
-                variant="accent"
+                variant="secondary"
                 size="lg"
                 className="auth-submit"
                 disabled={isSubmitting}

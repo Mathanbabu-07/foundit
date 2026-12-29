@@ -9,6 +9,7 @@ import {
   EyeOffIcon,
 } from '../components/Icons.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useToast } from '../context/ToastContext.jsx';
 import './Auth.css';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -17,6 +18,7 @@ export default function LoginPage() {
   const { login, isAuthenticated, isLoading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const toast = useToast();
   const redirectPath = location.state?.from?.pathname || '/dashboard';
 
   const [formData, setFormData] = useState({ email: '', password: '' });
@@ -39,12 +41,12 @@ export default function LoginPage() {
   const validate = () => {
     const errors = {};
     if (!formData.email.trim()) {
-      errors.email = 'Email is required.';
+      errors.email = 'Enter your email address.';
     } else if (!EMAIL_PATTERN.test(formData.email.trim())) {
       errors.email = 'Enter a valid email address.';
     }
     if (!formData.password) {
-      errors.password = 'Password is required.';
+      errors.password = 'Enter your password.';
     }
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
@@ -62,9 +64,10 @@ export default function LoginPage() {
         email: formData.email.trim(),
         password: formData.password,
       });
+      toast.success('Welcome back.');
       navigate(redirectPath, { replace: true });
     } catch (error) {
-      setApiError(error.message || 'Unable to sign in. Please try again.');
+      setApiError(error.message || 'Could not sign in. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -80,25 +83,25 @@ export default function LoginPage() {
                 <BrandMark />
                 <span>FoundIt</span>
               </Link>
-              <h2 className="auth-aside__title">Welcome back to FoundIt</h2>
+              <h2 className="auth-aside__title">Welcome back</h2>
               <p className="auth-aside__body">
-                Sign in to access your account dashboard and prepare for
-                upcoming item reporting and AI-assisted matching features.
+                Sign in to manage your lost and found reports, review suggested
+                matches, and follow active claims.
               </p>
             </div>
 
             <ul className="auth-aside__list">
               <li>
                 <CheckCircleIcon size={18} />
-                Protected JWT session authentication
+                Post lost and found reports with photos
               </li>
               <li>
                 <CheckCircleIcon size={18} />
-                MongoDB Atlas account persistence
+                Review suggested matches in one place
               </li>
               <li>
                 <CheckCircleIcon size={18} />
-                Hashed credentials with bcryptjs
+                Keep contact details private until verified
               </li>
             </ul>
           </aside>

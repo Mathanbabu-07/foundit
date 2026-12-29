@@ -8,6 +8,13 @@ export const createItemReport = async (formData, onUploadProgress) => {
   return response.data;
 };
 
+export const updateItemReport = async (id, payload) => {
+  const response = await api.patch(`/items/${id}`, payload, {
+    timeout: 45000,
+  });
+  return response.data;
+};
+
 export const analyzeItemReport = async (id) => {
   const response = await api.post(
     `/items/${id}/analyze`,
@@ -19,6 +26,14 @@ export const analyzeItemReport = async (id) => {
 
 export const fetchItems = async (params = {}, signal) => {
   const response = await api.get('/items', { params, signal });
+  return response.data;
+};
+
+export const fetchRecommendations = async (limit = 6, signal) => {
+  const response = await api.get('/items/recommendations', {
+    params: { limit },
+    signal,
+  });
   return response.data;
 };
 

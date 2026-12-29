@@ -1,5 +1,4 @@
 import Button from '../components/Button.jsx';
-import EmptyState from '../components/EmptyState.jsx';
 import FeatureCard from '../components/FeatureCard.jsx';
 import {
   CameraIcon,
@@ -9,62 +8,58 @@ import {
   ShieldIcon,
   SparkIcon,
 } from '../components/Icons.jsx';
-import StatusBadge from '../components/StatusBadge.jsx';
 import StepCard from '../components/StepCard.jsx';
-import { useApiStatus } from '../context/ApiStatusContext.jsx';
 import './LandingPage.css';
 
 const STEPS = [
   {
     stepNumber: 1,
-    title: 'Report what happened',
+    title: 'Post a clear report',
     description:
-      'Share the item description, photo, approximate location, and time window for either a lost or found item.',
+      'Add a photo, short description, location, and date for an item you lost or found.',
   },
   {
     stepNumber: 2,
-    title: 'Review AI-suggested matches',
+    title: 'Review suggested matches',
     description:
-      'FoundIt compares visual traits, text descriptions, places, and dates to surface the closest pairs automatically.',
+      'FoundIt compares descriptions, visual features, and categories to highlight similar reports.',
   },
   {
     stepNumber: 3,
-    title: 'Verify ownership and return',
+    title: 'Verify and return safely',
     description:
-      'Confirm unique details privately before coordinating a safe handoff and marking the item returned.',
+      'Confirm one private detail before contact information is shared to arrange pickup.',
   },
 ];
 
 const FEATURES = [
   {
     icon: <SparkIcon />,
-    title: 'Visual and text matching',
+    title: 'Smart match suggestions',
     description:
-      'Built for Google Gemini integration so photos and plain-language descriptions work together to spot likely matches.',
+      'Automatically surfaces lost and found reports that share similar colors, features, and descriptions.',
   },
   {
     icon: <CameraIcon />,
-    title: 'Photo-first reports',
+    title: 'Guided photo descriptions',
     description:
-      'Structured reports paired with Cloudinary image storage keep every listing crisp, searchable, and fast to load.',
+      'Item photographs are reviewed automatically to fill in helpful visual traits like category and color.',
   },
   {
     icon: <PinIcon />,
-    title: 'Location and time context',
+    title: 'Search by place and type',
     description:
-      'Narrow down matches by where an item was last seen and when it went missing instead of scrolling endless lists.',
+      'Filter open reports by category, status, title, or location without scrolling through noisy feeds.',
   },
   {
     icon: <ShieldIcon />,
-    title: 'Verification before handoff',
+    title: 'Private ownership checks',
     description:
-      'Protect personal items with owner checks and clear claim statuses before sharing pickup instructions.',
+      'One private detail stays hidden from public listings and protects contact details until verified.',
   },
 ];
 
 export default function LandingPage() {
-  const { status, message, error, checkConnection } = useApiStatus();
-
   return (
     <>
       <section className="hero">
@@ -72,77 +67,72 @@ export default function LandingPage() {
           <div className="hero__content">
             <h1 className="hero__title">Return lost items with less guesswork</h1>
             <p className="hero__subtitle">
-              FoundIt pairs structured lost and found reports with AI-assisted
-              matching so misplaced items get back to their owners quickly and
-              safely.
+              Post a lost or found report in seconds. FoundIt organizes visual
+              details, highlights likely matches, and keeps contact details
+              private until ownership is verified.
             </p>
             <div className="hero__actions">
-              <Button to="/lost" variant="primary" size="lg">
+              <Button to="/report/lost" variant="primary" size="lg">
                 <SearchIcon size={18} />
-                Lost Item
+                Report lost item
               </Button>
-              <Button to="/found" variant="accent" size="lg">
+              <Button to="/report/found" variant="secondary" size="lg">
                 <PinIcon size={18} />
-                Found Item
+                Report found item
               </Button>
             </div>
-            <div className="hero__status-row">
-              <StatusBadge />
+            <div className="hero__actions-meta">
+              <Button to="/items" variant="ghost" size="sm">
+                Browse open reports
+              </Button>
             </div>
           </div>
 
           <aside
             className="match-preview"
-            aria-label="Illustrative example of how FoundIt pairs lost and found reports"
+            aria-label="Example showing how FoundIt compares a lost report and a found report"
           >
             <div className="match-preview__header">
-              <span className="match-preview__title">Smart match workflow</span>
-              <span className="match-preview__tag">Illustrative preview</span>
+              <span className="match-preview__title">Potential match example</span>
+              <span className="match-preview__tag">Preview</span>
             </div>
 
             <div className="match-preview__stack">
               <div className="match-card">
                 <div className="match-card__top">
                   <span className="match-card__kind match-card__kind--lost">
-                    Lost report
+                    Lost
                   </span>
                   <span className="match-card__meta">Main Library</span>
                 </div>
                 <p className="match-card__name">Navy canvas backpack</p>
                 <p className="match-card__detail">
-                  Silver buckle, small laptop sleeve, last seen near the east
-                  reading room.
+                  Metal clasp, laptop sleeve, last seen near the east reading
+                  room.
                 </p>
               </div>
 
               <div className="match-connector">
                 <span className="match-connector__label">
                   <CheckCircleIcon size={16} />
-                  Strong attribute overlap
+                  Strong potential match
                 </span>
-                <span>4 matching cues</span>
+                <span>Similar details</span>
               </div>
 
               <div className="match-card">
                 <div className="match-card__top">
                   <span className="match-card__kind match-card__kind--found">
-                    Found report
+                    Found
                   </span>
                   <span className="match-card__meta">Student Union desk</span>
                 </div>
                 <p className="match-card__name">Dark blue daypack</p>
                 <p className="match-card__detail">
-                  Turned in about 40 minutes later with metal clasp and padded
-                  inner pocket.
+                  Turned in the same afternoon with metal buckle and padded
+                  inner sleeve.
                 </p>
               </div>
-            </div>
-
-            <div className="match-signals">
-              <span className="match-signal">Category: Backpack</span>
-              <span className="match-signal">Color: Navy</span>
-              <span className="match-signal">Nearby zone</span>
-              <span className="match-signal">Same afternoon</span>
             </div>
           </aside>
         </div>
@@ -153,8 +143,8 @@ export default function LandingPage() {
           <div className="section__header">
             <h2 className="section__title">How it works</h2>
             <p className="section__description">
-              A straightforward three-step workflow designed to replace messy
-              group chats and paper logbooks.
+              Three simple steps to replace scattered group chats and paper
+              logbooks.
             </p>
           </div>
 
@@ -169,10 +159,10 @@ export default function LandingPage() {
       <section id="features" className="section section--subtle">
         <div className="container">
           <div className="section__header">
-            <h2 className="section__title">Designed for real-world recovery</h2>
+            <h2 className="section__title">Built for trustworthy recovery</h2>
             <p className="section__description">
-              Every part of FoundIt is structured around clean item data, visual
-              clarity, and safe verification.
+              Clear reports, thoughtful privacy, and simple verification before
+              anyone shares contact details.
             </p>
           </div>
 
@@ -184,50 +174,25 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section id="system-status" className="section">
+      <section className="section">
         <div className="container">
-          <div className="status-panel">
-            <div className="status-panel__copy">
-              <h2 className="status-panel__title">API health check</h2>
-              <p className="status-panel__text">
-                {status === 'connected'
-                  ? `Connected to the Express backend: "${message}".`
-                  : status === 'checking'
-                    ? 'Contacting the backend health endpoint at /api/health.'
-                    : 'Could not verify the backend health endpoint. Make sure the server is running on port 5000.'}
+          <div className="cta-band">
+            <div>
+              <h2 className="cta-band__title">Looking for something?</h2>
+              <p className="cta-band__body">
+                Browse open reports or create an account to post a lost or found
+                item.
               </p>
-              {status === 'disconnected' && error ? (
-                <p className="status-panel__error">{error}</p>
-              ) : null}
             </div>
-
-            <div className="status-panel__controls">
-              <StatusBadge showRetry={false} />
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={checkConnection}
-                disabled={status === 'checking'}
-              >
-                {status === 'checking' ? 'Checking...' : 'Check again'}
+            <div className="cta-band__actions">
+              <Button to="/items" variant="outline" size="lg">
+                Browse items
+              </Button>
+              <Button to="/register" variant="primary" size="lg">
+                Create account
               </Button>
             </div>
           </div>
-
-          <EmptyState
-            title="No live listings yet"
-            description="Phase 1 sets up the frontend, Express API, and health check. Lost and found submissions, image uploads, authentication, and Gemini matching will unlock in the next phase."
-            actions={
-              <>
-                <Button to="/lost" variant="outline">
-                  Preview lost item page
-                </Button>
-                <Button to="/found" variant="primary">
-                  Preview found item page
-                </Button>
-              </>
-            }
-          />
         </div>
       </section>
     </>

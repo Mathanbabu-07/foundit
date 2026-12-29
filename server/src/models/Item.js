@@ -68,7 +68,7 @@ const itemSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['OPEN', 'RETURNED'],
+      enum: ['OPEN', 'CLAIM_PENDING', 'RETURNED'],
       default: 'OPEN',
       index: true,
     },
@@ -96,6 +96,25 @@ const itemSchema = new mongoose.Schema(
       default: undefined,
       select: false,
     },
+    embeddingModel: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    embeddingDimensions: {
+      type: Number,
+      default: null,
+    },
+    embeddingStatus: {
+      type: String,
+      enum: ['PENDING', 'COMPLETED', 'FAILED'],
+      default: 'PENDING',
+      index: true,
+    },
+    embeddedAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,
@@ -105,6 +124,8 @@ const itemSchema = new mongoose.Schema(
 
 itemSchema.index({ kind: 1, status: 1, reportedAt: -1 });
 itemSchema.index({ createdBy: 1, createdAt: -1 });
+itemSchema.index({ kind: 1, status: 1, embeddingStatus: 1 });
+itemSchema.index({ title: 'text', description: 'text', location: 'text' });
 
 itemSchema.methods.toPublicJSON = function toPublicJSON() {
   const populatedCreator =
@@ -149,6 +170,10 @@ itemSchema.methods.toPublicJSON = function toPublicJSON() {
     aiAnalysisStatus: this.aiAnalysisStatus || 'PENDING',
     aiAnalyzedAt: this.aiAnalyzedAt || null,
     aiModel: this.aiModel || null,
+    embeddingStatus: this.embeddingStatus || 'PENDING',
+    embeddingModel: this.embeddingModel || null,
+    embeddingDimensions: this.embeddingDimensions || null,
+    embeddedAt: this.embeddedAt || null,
     createdAt: this.createdAt,
     updatedAt: this.updatedAt,
   };

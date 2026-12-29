@@ -32,6 +32,27 @@ export const env = {
   gemini: {
     apiKey: process.env.GEMINI_API_KEY?.trim() || '',
     visionModel: process.env.GEMINI_VISION_MODEL?.trim() || 'gemini-2.5-flash',
+    textModel: process.env.GEMINI_TEXT_MODEL?.trim() || 'gemini-2.5-flash',
+    embeddingModel:
+      process.env.GEMINI_EMBEDDING_MODEL?.trim() || 'gemini-embedding-2',
+    embeddingDimensions: 768,
     timeoutMs: 60000,
+    textTimeoutMs: 25000,
+    embeddingTimeoutMs: 30000,
+  },
+  claims: {
+    maxAttempts: 3,
+    cooldownMs: 30000, // 30 seconds between verification attempts
+    passConfidenceThreshold: 0.78,
+    failConfidenceThreshold: 0.65,
+  },
+  matching: {
+    threshold: (() => {
+      const raw = Number(process.env.MATCH_THRESHOLD);
+      if (Number.isFinite(raw) && raw > 0 && raw <= 1) {
+        return raw;
+      }
+      return 0.65;
+    })(),
   },
 };

@@ -1,258 +1,270 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import Button from '../components/Button.jsx';
 import EmptyState from '../components/EmptyState.jsx';
-import {
-  AlertCircleIcon,
-  LogOutIcon,
-  PinIcon,
-  SearchIcon,
-  ShieldIcon,
-  UserIcon,
-} from '../components/Icons.jsx';
+import { PinIcon, SearchIcon, ShieldIcon, SparkIcon } from '../components/Icons.jsx';
 import ItemCard from '../components/ItemCard.jsx';
-import StatusBadge from '../components/StatusBadge.jsx';
+import MatchCard from '../components/MatchCard.jsx';
+import Badge from '../components/ui/Badge.jsx';
+import ErrorState from '../components/ui/ErrorState.jsx';
+import { SkeletonCardGrid, SkeletonStatGrid } from '../components/ui/Skeleton.jsx';
+import { formatItemDate } from '../constants/items.js';
+import { getClaimStatusMeta } from '../constants/status.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useNotifications } from '../context/NotificationContext.jsx';
+import { fetchMyClaims } from '../services/claimService.js';
 import { fetchMyItems } from '../services/itemService.js';
-import './Auth.css';
+import { fetchMatches } from '../services/matchService.js';
 import './Items.css';
 
-const formatMemberSince = (isoDate) => {
-  if (!isoDate) return 'Just now';
-  const parsed = new Date(isoDate);
-  if (Number.isNaN(parsed.getTime())) return 'Recently';
-  return parsed.toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  });
-};
-
 export default function DashboardPage() {
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
+  const { user } = useAuth();
+  const { unreadCount } = useNotifications();
 
   const [items, setItems] = useState([]);
-  const [stats, setStats] = useState({
-    total: 0,
-    lost: 0,
-    found: 0,
-    returned: 0,
-  });
+  const [matches, setMatches] = useState([]);
+  const [matchCount, setMatchCount] = useState(0);
+  const [claims, setClaims] = useState([]);
+  const [stats, setStats] = useState({ total: 0, lost: 0, found: 0, returned: 0 });
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    const controller = new AbortController();
+  const loadDashboard = useCallback(async (signal) => {
+    setIsLoading(true);
+    setError('');
 
-    const loadDashboard = async () => {
-      setIsLoading(true);
-      setError('');
+    try {
+      const [itemsRes, matchesRes, claimsRes] = await Promise.all([
+        fetchMyItems(signal),
+        fetchMatches({ limit: 3 }, signal),
+        fetchMyClaims(signal),
+      ]);
 
-      try {
-        const result = await fetchMyItems(controller.signal);
-        if (result?.success && result.data) {
-          setItems(result.data.items || []);
-          setStats(
-            result.data.stats || { total: 0, lost: 0, found: 0, returned: 0 },
-          );
-        }
-      } catch (err) {
-        if (controller.signal.aborted || err.cause?.code === 'ERR_CANCELED') {
-          return;
-        }
-        setError(err.message || 'Unable to load dashboard statistics.');
-      } finally {
-        if (!controller.signal.aborted) {
-          setIsLoading(false);
-        }
+      if (itemsRes?.success && itemsRes.data) {
+        setItems(itemsRes.data.items || []);
+        setStats(
+          itemsRes.data.stats || { total: 0, lost: 0, found: 0, returned: 0 },
+        );
       }
-    };
 
-    loadDashboard();
-    return () => controller.abort();
+      if (matchesRes?.success && matchesRes.data) {
+        setMatches(matchesRes.data.matches || []);
+        setMatchCount(matchesRes.data.pagination?.total ?? 0);
+      }
+
+      if (claimsRes?.success && claimsRes.data) {
+        setClaims(claimsRes.data.claims || []);
+      }
+    } catch (err) {
+      if (signal?.aborted || err.cause?.code === 'ERR_CANCELED') {
+        return;
+      }
+      setError(
+        err.message ||
+          'Some services are temporarily unavailable. Please try again later.',
+      );
+    } finally {
+      if (!signal?.aborted) {
+        setIsLoading(false);
+      }
+    }
   }, []);
 
-  const handleLogout = () => {
-    logout();
-    navigate('/login', { replace: true });
-  };
+  useEffect(() => {
+    const controller = new AbortController();
+    loadDashboard(controller.signal);
+    return () => controller.abort();
+  }, [loadDashboard]);
 
-  const recentItems = items.slice(0, 3);
+  const pendingClaimsCount = claims.filter((c) =>
+    [
+      'UNDER_REVIEW',
+      'PRELIMINARILY_ACCEPTED',
+      'QUESTION_PENDING',
+      'ANSWER_SUBMITTED',
+      'MANUAL_REVIEW',
+    ].includes(c.claimStatus),
+  ).length;
+
+  const recentReports = items.slice(0, 3);
+  const recentClaims = claims.slice(0, 3);
+  const firstName = user?.name?.trim()?.split(/\s+/)[0] || 'there';
 
   return (
-    <section className="dashboard">
-      <div className="container">
-        <header className="dashboard__header">
-          <div>
-            <h1 className="dashboard__title">
-              Welcome, {user?.name || 'FoundIt Member'}
-            </h1>
-            <p className="dashboard__subtitle">
-              Track your lost and found reports and manage item statuses.
-            </p>
-          </div>
-
-          <div className="dashboard__header-actions">
-            <StatusBadge />
-            <Button variant="outline" size="sm" onClick={handleLogout}>
-              <LogOutIcon size={16} />
-              Log out
-            </Button>
-          </div>
-        </header>
-
-        <div className="quick-actions">
-          <Button to="/report/lost" variant="primary" size="lg">
-            <SearchIcon size={17} />
-            Report Lost Item
-          </Button>
-          <Button to="/report/found" variant="accent" size="lg">
-            <PinIcon size={17} />
-            Report Found Item
-          </Button>
-          <Button to="/my-reports" variant="outline" size="lg">
-            Manage my reports
-          </Button>
-          <Button to="/items" variant="ghost" size="lg">
-            Browse all items
-          </Button>
+    <div className="page">
+      <header className="page-header">
+        <div>
+          <h1 className="page-header__title">Welcome back, {firstName}</h1>
+          <p className="page-header__subtitle">
+            Track your lost and found reports, matches, claims, and updates.
+          </p>
         </div>
 
-        {error ? (
-          <div className="notice notice--error" role="alert">
-            <div className="notice__content">
-              <AlertCircleIcon />
-              <span>{error}</span>
-            </div>
-          </div>
-        ) : null}
+        <div className="page-header__actions">
+          <Button to="/report/lost" variant="primary">
+            <SearchIcon size={16} />
+            Report lost item
+          </Button>
+          <Button to="/report/found" variant="secondary">
+            <PinIcon size={16} />
+            Report found item
+          </Button>
+          <Button to="/found-items" variant="outline">
+            Browse found items
+          </Button>
+        </div>
+      </header>
 
-        <div className="stats-grid" aria-label="Your report statistics">
-          <div className="stat-card">
-            <span className="stat-card__label">Total reports</span>
-            <span className="stat-card__value">
-              {isLoading ? '—' : stats.total}
-            </span>
-          </div>
-          <div className="stat-card">
+      {error ? (
+        <ErrorState
+          title="Could not load your dashboard"
+          message={error}
+          onRetry={() => loadDashboard()}
+        />
+      ) : null}
+
+      {isLoading ? (
+        <SkeletonStatGrid count={5} />
+      ) : (
+        <section className="stats-grid stats-grid--five" aria-label="Activity summary">
+          <Link to="/activity?tab=reports" className="stat-card">
             <span className="stat-card__label">Lost reports</span>
-            <span className="stat-card__value">
-              {isLoading ? '—' : stats.lost}
-            </span>
-          </div>
-          <div className="stat-card">
+            <span className="stat-card__value">{stats.lost}</span>
+          </Link>
+          <Link to="/activity?tab=reports" className="stat-card">
             <span className="stat-card__label">Found reports</span>
-            <span className="stat-card__value">
-              {isLoading ? '—' : stats.found}
-            </span>
-          </div>
-          <div className="stat-card">
-            <span className="stat-card__label">Returned items</span>
-            <span className="stat-card__value">
-              {isLoading ? '—' : stats.returned}
-            </span>
-          </div>
-        </div>
+            <span className="stat-card__value">{stats.found}</span>
+          </Link>
+          <Link to="/matches" className="stat-card">
+            <span className="stat-card__label">Potential matches</span>
+            <span className="stat-card__value">{matchCount}</span>
+          </Link>
+          <Link to="/activity?tab=claims" className="stat-card">
+            <span className="stat-card__label">Pending claims</span>
+            <span className="stat-card__value">{pendingClaimsCount}</span>
+          </Link>
+          <Link to="/notifications" className="stat-card">
+            <span className="stat-card__label">Unread updates</span>
+            <span className="stat-card__value">{unreadCount}</span>
+          </Link>
+        </section>
+      )}
 
-        <div className="dashboard-section-header">
-          <h2 className="dashboard-section-title">Recent reports</h2>
-          {items.length > 0 ? (
-            <Link to="/my-reports" className="auth-switch__link">
-              View all ({items.length})
-            </Link>
-          ) : null}
+      {/* Recent Potential Matches */}
+      <section className="dashboard-section">
+        <div className="section-bar">
+          <h2 className="section-bar__title">Recent potential matches</h2>
+          <Link to="/matches" className="section-bar__link">
+            View all matches
+          </Link>
         </div>
 
         {isLoading ? (
-          <div className="auth-loading" style={{ minHeight: '200px' }}>
-            <span className="spinner spinner--dark" aria-hidden="true" />
-            <span>Loading your recent reports...</span>
-          </div>
-        ) : recentItems.length === 0 ? (
-          <div style={{ marginBottom: '2rem' }}>
-            <EmptyState
-              title="No item reports yet"
-              description="Submit a lost or found item report with a photo to see it here and track its status."
-              actions={
-                <>
-                  <Button to="/report/lost" variant="primary">
-                    Report lost item
-                  </Button>
-                  <Button to="/report/found" variant="accent">
-                    Report found item
-                  </Button>
-                </>
-              }
-            />
-          </div>
+          <SkeletonCardGrid count={3} />
+        ) : matches.length === 0 ? (
+          <EmptyState
+            icon={<SparkIcon size={22} />}
+            title="No potential matches yet"
+            description="FoundIt checks new reports continuously, or browse Found Items directly."
+            actions={
+              <Button to="/found-items" variant="outline" size="sm">
+                Browse found items
+              </Button>
+            }
+          />
         ) : (
-          <div className="items-grid" style={{ marginBottom: '2.25rem' }}>
-            {recentItems.map((item) => (
-              <ItemCard
-                key={item.id}
-                item={item}
-                footer={
-                  <>
-                    <span className="form-hint">{item.status}</span>
-                    <Button to={`/items/${item.id}`} variant="ghost" size="sm">
-                      View details
-                    </Button>
-                  </>
-                }
-              />
+          <div className="items-grid">
+            {matches.map((match) => (
+              <MatchCard key={match.id} match={match} compact />
             ))}
           </div>
         )}
+      </section>
 
-        <div className="dashboard__grid">
-          <article className="info-card">
-            <h2 className="info-card__title">
-              <UserIcon size={18} />
-              Account profile
-            </h2>
-            <dl className="info-list">
-              <div className="info-list__row">
-                <dt className="info-list__label">Full name</dt>
-                <dd className="info-list__value">{user?.name}</dd>
-              </div>
-              <div className="info-list__row">
-                <dt className="info-list__label">Email address</dt>
-                <dd className="info-list__value">{user?.email}</dd>
-              </div>
-              <div className="info-list__row">
-                <dt className="info-list__label">Member since</dt>
-                <dd className="info-list__value">
-                  {formatMemberSince(user?.createdAt)}
-                </dd>
-              </div>
-            </dl>
-          </article>
-
-          <article className="info-card">
-            <h2 className="info-card__title">
-              <ShieldIcon size={18} />
-              Session status
-            </h2>
-            <dl className="info-list">
-              <div className="info-list__row">
-                <dt className="info-list__label">Authentication</dt>
-                <dd className="info-list__value">Active JWT Bearer session</dd>
-              </div>
-              <div className="info-list__row">
-                <dt className="info-list__label">Account ID</dt>
-                <dd className="info-list__value">{user?.id}</dd>
-              </div>
-              <div className="info-list__row">
-                <dt className="info-list__label">Storage</dt>
-                <dd className="info-list__value">
-                  MongoDB Atlas + Cloudinary
-                </dd>
-              </div>
-            </dl>
-          </article>
+      {/* Recent Reports */}
+      <section className="dashboard-section">
+        <div className="section-bar">
+          <h2 className="section-bar__title">Recent reports</h2>
+          <Link to="/activity?tab=reports" className="section-bar__link">
+            Manage reports
+          </Link>
         </div>
-      </div>
-    </section>
+
+        {isLoading ? (
+          <SkeletonCardGrid count={3} />
+        ) : recentReports.length === 0 ? (
+          <EmptyState
+            icon={<SearchIcon size={22} />}
+            title="No reports yet"
+            description="Post a lost or found item with a photograph to get started."
+            actions={
+              <>
+                <Button to="/report/lost" variant="primary" size="sm">
+                  Report lost item
+                </Button>
+                <Button to="/report/found" variant="secondary" size="sm">
+                  Report found item
+                </Button>
+              </>
+            }
+          />
+        ) : (
+          <div className="items-grid">
+            {recentReports.map((item) => (
+              <ItemCard key={item.id} item={item} />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Recent Claim Activity */}
+      <section className="dashboard-section">
+        <div className="section-bar">
+          <h2 className="section-bar__title">Recent claim activity</h2>
+          <Link to="/activity?tab=claims" className="section-bar__link">
+            View all claims
+          </Link>
+        </div>
+
+        {isLoading ? null : recentClaims.length === 0 ? (
+          <EmptyState
+            icon={<ShieldIcon size={22} />}
+            title="No claims in progress"
+            description="Claims appear here when you claim a found item or review one submitted for your report."
+            actions={
+              <Button to="/found-items" variant="outline" size="sm">
+                Browse found items
+              </Button>
+            }
+          />
+        ) : (
+          <div className="surface-list">
+            {recentClaims.map((claim) => {
+              const meta = getClaimStatusMeta(claim.claimStatus);
+              return (
+                <Link
+                  key={claim.id}
+                  to={`/claims/${claim.id}`}
+                  className="surface-list__row"
+                >
+                  <div className="surface-list__main">
+                    <span className="surface-list__title">
+                      {claim.foundItem?.title || claim.claimedItemName || 'Found item claim'}
+                    </span>
+                    <span className="surface-list__meta">
+                      {claim.role === 'CLAIMANT' ? 'Your claim' : 'Incoming claim'} ·{' '}
+                      {formatItemDate(claim.createdAt)}
+                    </span>
+                  </div>
+                  <div className="surface-list__right">
+                    <Badge tone={meta.tone}>{meta.label}</Badge>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </div>
   );
 }

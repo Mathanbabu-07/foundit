@@ -1,25 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   ALLOWED_IMAGE_TYPES,
   ITEM_CATEGORIES,
   MAX_IMAGE_BYTES,
   getTodayInputDate,
 } from '../constants/items.js';
-import {
-  analyzeItemReport,
-  createItemReport,
-} from '../services/itemService.js';
-import AiAttributesPanel from './AiAttributesPanel.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
+import { useToast } from '../context/ToastContext.jsx';
+import { createItemReport } from '../services/itemService.js';
 import Button from './Button.jsx';
-import {
-  AlertCircleIcon,
-  ArrowLeftIcon,
-  CheckCircleIcon,
-  LockIcon,
-  UploadIcon,
-} from './Icons.jsx';
+import { AlertCircleIcon, LockIcon, UploadIcon } from './Icons.jsx';
+import Badge from './ui/Badge.jsx';
+import Breadcrumbs from './ui/Breadcrumbs.jsx';
 import '../pages/Items.css';
+
+const phonePattern = /^[+\d][\d\s\-()]{5,18}\d$/;
 
 const formatFileSize = (bytes) => {
   if (!bytes) return '0 KB';
@@ -29,6 +25,9 @@ const formatFileSize = (bytes) => {
 
 export default function ReportItemForm({ kind }) {
   const isFound = kind === 'FOUND';
+  const navigate = useNavigate();
+  const toast = useToast();
+  const { user } = useAuth();
   const fileInputRef = useRef(null);
   const submittingRef = useRef(false);
 
@@ -39,18 +38,16 @@ export default function ReportItemForm({ kind }) {
     location: '',
     reportedAt: getTodayInputDate(),
     privateDetail: '',
+    contactEmail: user?.email || '',
+    contactPhone: '',
   });
   const [imageFile, setImageFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState('');
   const [dragActive, setDragActive] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [apiError, setApiError] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
-  const [createdItem, setCreatedItem] = useState(null);
-  const [isRetryingAi, setIsRetryingAi] = useState(false);
-  const [retryError, setRetryError] = useState('');
 
   useEffect(() => {
     return () => {
@@ -66,7 +63,7 @@ export default function ReportItemForm({ kind }) {
     if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
       setFieldErrors((prev) => ({
         ...prev,
-        image: 'Please choose a JPEG, PNG, or WebP image file.',
+        image: 'Please choose a JPEG, PNG, or WebP image.',
       }));
       return;
     }
@@ -74,7 +71,7 @@ export default function ReportItemForm({ kind }) {
     if (file.size > MAX_IMAGE_BYTES) {
       setFieldErrors((prev) => ({
         ...prev,
-        image: 'Image must be 5 MB or smaller.',
+        image: 'Please choose an image that is 5 MB or smaller.',
       }));
       return;
     }
@@ -119,28 +116,41 @@ export default function ReportItemForm({ kind }) {
   const validate = () => {
     const errors = {};
     if (formData.title.trim().length < 2) {
-      errors.title = 'Enter a short title (at least 2 characters).';
+      errors.title = 'Enter a short item title.';
     }
     if (!formData.category) {
-      errors.category = 'Select a category.';
+      errors.category = 'Choose a category.';
     }
     if (formData.description.trim().length < 5) {
-      errors.description = 'Add a brief description (at least 5 characters).';
+      errors.description = 'Add a short description of visible details.';
     }
     if (formData.location.trim().length < 2) {
       errors.location = isFound
-        ? 'Enter where the item was found.'
-        : 'Enter where the item was last seen.';
+        ? 'Enter where you found the item.'
+        : 'Enter where you last saw the item.';
     }
     if (!formData.reportedAt) {
-      errors.reportedAt = isFound ? 'Select the date found.' : 'Select the date lost.';
+      errors.reportedAt = isFound
+        ? 'Select the date found.'
+        : 'Select the date lost.';
     }
     if (!imageFile) {
-      errors.image = 'Upload a JPEG, PNG, or WebP photograph of the item.';
+      errors.image = 'Add a clear photograph of the item.';
     }
     if (isFound && formData.privateDetail.trim().length < 3) {
       errors.privateDetail =
-        'Provide one private identifying detail (at least 3 characters).';
+        'Add one private detail that only the owner would know.';
+    }
+    if (isFound) {
+      const emailTrim = formData.contactEmail.trim();
+      if (!emailTrim || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrim)) {
+        errors.contactEmail = 'Enter a valid contact email address.';
+      }
+      const phoneTrim = formData.contactPhone.trim();
+      if (!phoneTrim || !phonePattern.test(phoneTrim)) {
+        errors.contactPhone =
+          'Enter a valid contact phone number (kept private until approval).';
+      }
     }
 
     setFieldErrors(errors);
@@ -156,7 +166,6 @@ export default function ReportItemForm({ kind }) {
     setIsSubmitting(true);
     setUploadProgress(0);
     setApiError('');
-    setSuccessMessage('');
 
     try {
       const payload = new FormData();
@@ -170,6 +179,8 @@ export default function ReportItemForm({ kind }) {
 
       if (isFound) {
         payload.append('privateDetail', formData.privateDetail.trim());
+        payload.append('contactEmail', formData.contactEmail.trim());
+        payload.append('contactPhone', formData.contactPhone.trim());
       }
 
       const result = await createItemReport(payload, (progressEvent) => {
@@ -182,11 +193,31 @@ export default function ReportItemForm({ kind }) {
       });
 
       const savedItem = result?.data?.item;
-      setCreatedItem(savedItem || null);
-      setSuccessMessage(
-        result?.message ||
-          `${isFound ? 'Found' : 'Lost'} item report published successfully.`,
+      const matchesFound = result?.data?.matchesFound || 0;
+
+      toast.success(
+        isFound
+          ? 'Your found item report has been submitted successfully.'
+          : 'Your lost item report has been submitted successfully.',
       );
+
+      if (savedItem?.aiAnalysisStatus === 'FAILED') {
+        toast.warning(
+          'AI analysis is temporarily unavailable. Your report is still saved.',
+        );
+      } else if (matchesFound > 0) {
+        toast.info(
+          `Found ${matchesFound} potential ${matchesFound === 1 ? 'match' : 'matches'} to review.`,
+        );
+      } else {
+        toast.info('FoundIt is checking for potential matches.');
+      }
+
+      if (savedItem?.id) {
+        navigate(`/items/${savedItem.id}`, { replace: true });
+      } else {
+        navigate('/activity?tab=reports', { replace: true });
+      }
     } catch (error) {
       if (Array.isArray(error.details) && error.details.length > 0) {
         const serverFieldErrors = {};
@@ -198,7 +229,8 @@ export default function ReportItemForm({ kind }) {
         setFieldErrors((prev) => ({ ...prev, ...serverFieldErrors }));
       }
       setApiError(
-        error.message || 'Could not submit your item report. Please try again.',
+        error.message ||
+          "We couldn't submit your report right now. Please try again.",
       );
       setUploadProgress(0);
     } finally {
@@ -207,413 +239,359 @@ export default function ReportItemForm({ kind }) {
     }
   };
 
-  const handleRetryAnalysis = async () => {
-    if (!createdItem?.id || isRetryingAi) return;
-    setIsRetryingAi(true);
-    setRetryError('');
+  return (
+    <div className="page">
+      <div className="report-shell">
+        <Breadcrumbs
+          items={[
+            { label: 'Dashboard', to: '/dashboard' },
+            { label: isFound ? 'Report found item' : 'Report lost item' },
+          ]}
+        />
 
-    try {
-      const result = await analyzeItemReport(createdItem.id);
-      if (result?.data?.item) {
-        setCreatedItem(result.data.item);
-        setSuccessMessage('AI image analysis completed successfully.');
-      }
-    } catch (error) {
-      setRetryError(
-        error.message || 'AI image analysis failed. Please try again later.',
-      );
-      setCreatedItem((prev) =>
-        prev ? { ...prev, aiAnalysisStatus: 'FAILED' } : prev,
-      );
-    } finally {
-      setIsRetryingAi(false);
-    }
-  };
+        <div className="report-card">
+          <header className="report-card__header">
+            <div>
+              <h1 className="page-header__title">
+                {isFound ? 'Report a found item' : 'Report a lost item'}
+              </h1>
+              <p className="page-header__subtitle">
+                {isFound
+                  ? 'Add a clear photo and public description, plus one private detail kept hidden for ownership checks.'
+                  : 'Add a clear photo and details so FoundIt can check for similar found reports.'}
+              </p>
+            </div>
+            <Badge tone={isFound ? 'teal' : 'blue'}>
+              {isFound ? 'Found item' : 'Lost item'}
+            </Badge>
+          </header>
 
-  const resetForAnother = () => {
-    clearSelectedFile();
-    setCreatedItem(null);
-    setSuccessMessage('');
-    setApiError('');
-    setRetryError('');
-    setUploadProgress(0);
-    setFieldErrors({});
-    setFormData({
-      title: '',
-      category: ITEM_CATEGORIES[0],
-      description: '',
-      location: '',
-      reportedAt: getTodayInputDate(),
-      privateDetail: '',
-    });
-  };
+          {apiError ? (
+            <div className="form-alert" role="alert" style={{ marginBottom: '1.25rem' }}>
+              <AlertCircleIcon />
+              <span>{apiError}</span>
+            </div>
+          ) : null}
 
-  if (createdItem) {
-    return (
-      <section className="items-page">
-        <div className="container">
-          <div className="report-shell">
-            <Link to="/dashboard" className="report-back">
-              <ArrowLeftIcon />
-              Back to dashboard
-            </Link>
+          <form className="report-form" onSubmit={handleSubmit} noValidate>
+            <div className="form-field">
+              <label htmlFor="item-title" className="form-label">
+                Item title <span className="required-mark" aria-hidden="true">*</span>
+              </label>
+              <input
+                id="item-title"
+                name="title"
+                type="text"
+                required
+                placeholder={
+                  isFound
+                    ? 'Example: Black leather wallet'
+                    : 'Example: Navy canvas backpack'
+                }
+                className={`form-input ${fieldErrors.title ? 'form-input--error' : ''}`}
+                value={formData.title}
+                onChange={handleChange}
+                disabled={isSubmitting}
+              />
+              {fieldErrors.title ? (
+                <span className="form-error">{fieldErrors.title}</span>
+              ) : null}
+            </div>
 
-            <div className="report-card">
-              <div className="notice notice--success" role="status">
-                <div className="notice__content">
-                  <CheckCircleIcon />
-                  <span>{successMessage}</span>
-                </div>
+            <div className="report-form__row">
+              <div className="form-field">
+                <label htmlFor="item-category" className="form-label">
+                  Category <span className="required-mark" aria-hidden="true">*</span>
+                </label>
+                <select
+                  id="item-category"
+                  name="category"
+                  required
+                  className="form-select"
+                  value={formData.category}
+                  onChange={handleChange}
+                  disabled={isSubmitting}
+                >
+                  {ITEM_CATEGORIES.map((category) => (
+                    <option key={category} value={category}>
+                      {category}
+                    </option>
+                  ))}
+                </select>
+                {fieldErrors.category ? (
+                  <span className="form-error">{fieldErrors.category}</span>
+                ) : null}
               </div>
 
-              <div className="report-summary">
-                <div className="report-summary__media">
-                  <img
-                    src={createdItem.imageUrl}
-                    alt={createdItem.title}
-                    className="report-summary__img"
-                  />
-                </div>
-                <div className="report-summary__info">
-                  <div className="detail-panel__badges">
-                    <span
-                      className={`item-badge ${isFound ? 'item-badge--found' : 'item-badge--lost'}`}
-                    >
-                      {isFound ? 'Found' : 'Lost'}
-                    </span>
-                    <span className="item-badge item-badge--open">Open</span>
-                  </div>
-                  <h1 className="detail-panel__title">{createdItem.title}</h1>
-                  <p className="detail-panel__description">
-                    {createdItem.description}
-                  </p>
-                </div>
-              </div>
-
-              <div style={{ marginTop: '1.5rem' }}>
-                <AiAttributesPanel
-                  item={createdItem}
-                  isOwner
-                  isAnalyzing={isRetryingAi}
-                  analysisError={retryError}
-                  onRetry={handleRetryAnalysis}
+              <div className="form-field">
+                <label htmlFor="item-date" className="form-label">
+                  {isFound ? 'Date found' : 'Date lost'}{' '}
+                  <span className="required-mark" aria-hidden="true">*</span>
+                </label>
+                <input
+                  id="item-date"
+                  name="reportedAt"
+                  type="date"
+                  required
+                  max={getTodayInputDate()}
+                  className={`form-input ${fieldErrors.reportedAt ? 'form-input--error' : ''}`}
+                  value={formData.reportedAt}
+                  onChange={handleChange}
+                  disabled={isSubmitting}
                 />
-              </div>
-
-              <div className="report-form__actions" style={{ marginTop: '1.5rem' }}>
-                <Button variant="outline" onClick={resetForAnother}>
-                  Submit another report
-                </Button>
-                <Button to="/my-reports" variant="outline">
-                  My reports
-                </Button>
-                <Button to={`/items/${createdItem.id}`} variant="primary">
-                  View item page
-                </Button>
+                {fieldErrors.reportedAt ? (
+                  <span className="form-error">{fieldErrors.reportedAt}</span>
+                ) : null}
               </div>
             </div>
-          </div>
-        </div>
-      </section>
-    );
-  }
 
-  return (
-    <section className="items-page">
-      <div className="container">
-        <div className="report-shell">
-          <Link to="/dashboard" className="report-back">
-            <ArrowLeftIcon />
-            Back to dashboard
-          </Link>
+            <div className="form-field">
+              <label htmlFor="item-location" className="form-label">
+                {isFound ? 'Found location' : 'Last seen location'}{' '}
+                <span className="required-mark" aria-hidden="true">*</span>
+              </label>
+              <input
+                id="item-location"
+                name="location"
+                type="text"
+                required
+                placeholder={
+                  isFound
+                    ? 'Example: Student Union front desk'
+                    : 'Example: Main Library, second floor'
+                }
+                className={`form-input ${fieldErrors.location ? 'form-input--error' : ''}`}
+                value={formData.location}
+                onChange={handleChange}
+                disabled={isSubmitting}
+              />
+              {fieldErrors.location ? (
+                <span className="form-error">{fieldErrors.location}</span>
+              ) : null}
+            </div>
 
-          <div className="report-card">
-            <header className="report-card__header">
-              <div>
-                <h1 className="items-page__title">
-                  {isFound ? 'Report a found item' : 'Report a lost item'}
-                </h1>
-                <p className="items-page__subtitle">
-                  {isFound
-                    ? 'Share public details so the owner can recognize the item, plus one private detail stored encrypted.'
-                    : 'Share clear details and a photo to help others spot your misplaced item.'}
-                </p>
-              </div>
-              <span
-                className={`item-badge ${isFound ? 'item-badge--found' : 'item-badge--lost'}`}
-              >
-                {isFound ? 'Found report' : 'Lost report'}
+            <div className="form-field">
+              <label htmlFor="item-description" className="form-label">
+                Description <span className="required-mark" aria-hidden="true">*</span>
+              </label>
+              <textarea
+                id="item-description"
+                name="description"
+                required
+                placeholder="Share helpful visible details like color, size, brand, or condition. Avoid posting personal numbers."
+                className={`form-textarea ${fieldErrors.description ? 'form-input--error' : ''}`}
+                value={formData.description}
+                onChange={handleChange}
+                disabled={isSubmitting}
+              />
+              {fieldErrors.description ? (
+                <span className="form-error">{fieldErrors.description}</span>
+              ) : null}
+            </div>
+
+            <div className="form-field">
+              <span className="form-label">
+                Photograph <span className="required-mark" aria-hidden="true">*</span>
               </span>
-            </header>
+              <input
+                ref={fileInputRef}
+                id="item-image-input"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="sr-only"
+                disabled={isSubmitting}
+                onChange={(e) => setSelectedFile(e.target.files?.[0])}
+              />
 
-            {apiError ? (
-              <div className="notice notice--error" role="alert">
-                <div className="notice__content">
-                  <AlertCircleIcon />
-                  <span>{apiError}</span>
-                </div>
-              </div>
-            ) : null}
-
-            <form className="report-form" onSubmit={handleSubmit} noValidate>
-              <div className="form-field">
-                <label htmlFor="item-title" className="form-label">
-                  Item title
-                </label>
-                <input
-                  id="item-title"
-                  name="title"
-                  type="text"
-                  placeholder={
-                    isFound
-                      ? 'e.g., Black leather wallet'
-                      : 'e.g., Navy Herschel backpack'
-                  }
-                  className={`form-input ${fieldErrors.title ? 'form-input--error' : ''}`}
-                  value={formData.title}
-                  onChange={handleChange}
-                  disabled={isSubmitting}
-                />
-                {fieldErrors.title ? (
-                  <span className="form-error">{fieldErrors.title}</span>
-                ) : null}
-              </div>
-
-              <div className="report-form__row">
-                <div className="form-field">
-                  <label htmlFor="item-category" className="form-label">
-                    Category
-                  </label>
-                  <select
-                    id="item-category"
-                    name="category"
-                    className="form-select"
-                    value={formData.category}
-                    onChange={handleChange}
-                    disabled={isSubmitting}
-                  >
-                    {ITEM_CATEGORIES.map((category) => (
-                      <option key={category} value={category}>
-                        {category}
-                      </option>
-                    ))}
-                  </select>
-                  {fieldErrors.category ? (
-                    <span className="form-error">{fieldErrors.category}</span>
-                  ) : null}
-                </div>
-
-                <div className="form-field">
-                  <label htmlFor="item-date" className="form-label">
-                    {isFound ? 'Date found' : 'Date lost'}
-                  </label>
-                  <input
-                    id="item-date"
-                    name="reportedAt"
-                    type="date"
-                    max={getTodayInputDate()}
-                    className={`form-input ${fieldErrors.reportedAt ? 'form-input--error' : ''}`}
-                    value={formData.reportedAt}
-                    onChange={handleChange}
-                    disabled={isSubmitting}
+              {previewUrl ? (
+                <div className="upload-preview">
+                  <img
+                    src={previewUrl}
+                    alt="Selected item preview"
+                    className="upload-preview__img"
                   />
-                  {fieldErrors.reportedAt ? (
-                    <span className="form-error">{fieldErrors.reportedAt}</span>
-                  ) : null}
-                </div>
-              </div>
-
-              <div className="form-field">
-                <label htmlFor="item-location" className="form-label">
-                  {isFound ? 'Found location' : 'Last seen location'}
-                </label>
-                <input
-                  id="item-location"
-                  name="location"
-                  type="text"
-                  placeholder={
-                    isFound
-                      ? 'e.g., Student Union front desk'
-                      : 'e.g., Main Library, 2nd floor east wing'
-                  }
-                  className={`form-input ${fieldErrors.location ? 'form-input--error' : ''}`}
-                  value={formData.location}
-                  onChange={handleChange}
-                  disabled={isSubmitting}
-                />
-                {fieldErrors.location ? (
-                  <span className="form-error">{fieldErrors.location}</span>
-                ) : null}
-              </div>
-
-              <div className="form-field">
-                <label htmlFor="item-description" className="form-label">
-                  Public description
-                </label>
-                <textarea
-                  id="item-description"
-                  name="description"
-                  placeholder="Describe visible traits like brand, color, size, or condition. Avoid posting sensitive personal numbers."
-                  className={`form-textarea ${fieldErrors.description ? 'form-input--error' : ''}`}
-                  value={formData.description}
-                  onChange={handleChange}
-                  disabled={isSubmitting}
-                />
-                {fieldErrors.description ? (
-                  <span className="form-error">{fieldErrors.description}</span>
-                ) : null}
-              </div>
-
-              <div className="form-field">
-                <span className="form-label">Item photograph</span>
-                <input
-                  ref={fileInputRef}
-                  id="item-image-input"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  className="sr-only"
-                  disabled={isSubmitting}
-                  onChange={(e) => setSelectedFile(e.target.files?.[0])}
-                />
-
-                {previewUrl ? (
-                  <div className="upload-preview">
-                    <img
-                      src={previewUrl}
-                      alt="Selected item preview"
-                      className="upload-preview__img"
-                    />
-                    <div className="upload-preview__bar">
-                      <span>
-                        {imageFile?.name} ({formatFileSize(imageFile?.size)})
-                      </span>
-                      <div style={{ display: 'flex', gap: '0.5rem' }}>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={isSubmitting}
-                          onClick={() => fileInputRef.current?.click()}
-                        >
-                          Replace
-                        </Button>
-                        <Button
-                          variant="danger-outline"
-                          size="sm"
-                          disabled={isSubmitting}
-                          onClick={clearSelectedFile}
-                        >
-                          Remove
-                        </Button>
-                      </div>
+                  <div className="upload-preview__bar">
+                    <span>
+                      {imageFile?.name} ({formatFileSize(imageFile?.size)})
+                    </span>
+                    <div style={{ display: 'flex', gap: '0.45rem' }}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={isSubmitting}
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        Replace
+                      </Button>
+                      <Button
+                        variant="danger-outline"
+                        size="sm"
+                        disabled={isSubmitting}
+                        onClick={clearSelectedFile}
+                      >
+                        Remove
+                      </Button>
                     </div>
                   </div>
-                ) : (
-                  <label
-                    htmlFor="item-image-input"
-                    className={`upload-zone ${dragActive ? 'upload-zone--active' : ''} ${fieldErrors.image ? 'upload-zone--error' : ''}`}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      setDragActive(true);
-                    }}
-                    onDragLeave={() => setDragActive(false)}
-                    onDrop={handleDrop}
-                  >
-                    <span className="upload-zone__icon">
-                      <UploadIcon />
-                    </span>
-                    <span className="upload-zone__title">
-                      Click to upload or drag an image here
-                    </span>
-                    <span className="upload-zone__meta">
-                      JPEG, PNG, or WebP up to 5 MB
-                    </span>
-                  </label>
-                )}
+                </div>
+              ) : (
+                <label
+                  htmlFor="item-image-input"
+                  className={`upload-zone ${dragActive ? 'upload-zone--active' : ''} ${fieldErrors.image ? 'upload-zone--error' : ''}`}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragActive(true);
+                  }}
+                  onDragLeave={() => setDragActive(false)}
+                  onDrop={handleDrop}
+                >
+                  <span className="upload-zone__icon" aria-hidden="true">
+                    <UploadIcon />
+                  </span>
+                  <span className="upload-zone__title">
+                    Click to choose a photo or drag it here
+                  </span>
+                  <span className="upload-zone__meta">
+                    JPEG, PNG, or WebP up to 5 MB
+                  </span>
+                </label>
+              )}
 
-                {fieldErrors.image ? (
-                  <span className="form-error">{fieldErrors.image}</span>
-                ) : null}
-              </div>
+              {fieldErrors.image ? (
+                <span className="form-error">{fieldErrors.image}</span>
+              ) : null}
+            </div>
 
-              {isFound ? (
+            {isFound ? (
+              <>
                 <div className="secret-box">
                   <div className="secret-box__heading">
                     <LockIcon size={15} />
                     <label htmlFor="item-private-detail">
-                      Private identifying detail (never shown publicly)
+                      Private identifying detail{' '}
+                      <span className="required-mark" aria-hidden="true">*</span>
                     </label>
                   </div>
+                  <p className="form-hint">
+                    Do not include this detail in the public description or photo
+                    if possible. Only the real owner will be asked to describe it.
+                  </p>
                   <input
                     id="item-private-detail"
                     name="privateDetail"
                     type="text"
-                    placeholder="e.g., Small blue sticker inside the front pocket"
+                    required
+                    placeholder="Example: A small red ribbon tied to the left handle"
                     className={`form-input ${fieldErrors.privateDetail ? 'form-input--error' : ''}`}
                     value={formData.privateDetail}
                     onChange={handleChange}
                     disabled={isSubmitting}
                   />
-                  <span className="form-hint">
-                    Encrypted with AES-256-GCM and stored separately. Never sent
-                    to AI or shown publicly.
-                  </span>
                   {fieldErrors.privateDetail ? (
-                    <span className="form-error">
-                      {fieldErrors.privateDetail}
-                    </span>
+                    <span className="form-error">{fieldErrors.privateDetail}</span>
                   ) : null}
                 </div>
-              ) : null}
 
-              {isSubmitting ? (
-                <div className="ai-progress-box" aria-live="polite">
-                  <div className="upload-progress" aria-label="Upload progress">
-                    <div
-                      className="upload-progress__fill"
-                      style={{ width: `${Math.max(uploadProgress, 8)}%` }}
-                    />
+                <div className="privacy-contact-box">
+                  <div className="secret-box__heading">
+                    <LockIcon size={15} />
+                    <span>Protected handover contact details</span>
                   </div>
-                  <div className="ai-panel__loading" style={{ padding: 0 }}>
-                    <span className="spinner spinner--dark" aria-hidden="true" />
-                    <span>
-                      {uploadProgress < 100
-                        ? `Uploading image (${uploadProgress}%)...`
-                        : 'FoundIt is analyzing the photograph with AI...'}
-                    </span>
+                  <p className="form-hint">
+                    Your email and phone number are never shown publicly. They are
+                    shared only with the claimant after you give final approval.
+                  </p>
+                  <div className="report-form__row" style={{ marginTop: '0.35rem' }}>
+                    <div className="form-field">
+                      <label htmlFor="item-contact-email" className="form-label">
+                        Contact email{' '}
+                        <span className="required-mark" aria-hidden="true">*</span>
+                      </label>
+                      <input
+                        id="item-contact-email"
+                        name="contactEmail"
+                        type="email"
+                        required
+                        placeholder="you@example.com"
+                        className={`form-input ${fieldErrors.contactEmail ? 'form-input--error' : ''}`}
+                        value={formData.contactEmail}
+                        onChange={handleChange}
+                        disabled={isSubmitting}
+                      />
+                      {fieldErrors.contactEmail ? (
+                        <span className="form-error">{fieldErrors.contactEmail}</span>
+                      ) : null}
+                    </div>
+                    <div className="form-field">
+                      <label htmlFor="item-contact-phone" className="form-label">
+                        Phone number{' '}
+                        <span className="required-mark" aria-hidden="true">*</span>
+                      </label>
+                      <input
+                        id="item-contact-phone"
+                        name="contactPhone"
+                        type="tel"
+                        required
+                        placeholder="+91 98765 43210"
+                        className={`form-input ${fieldErrors.contactPhone ? 'form-input--error' : ''}`}
+                        value={formData.contactPhone}
+                        onChange={handleChange}
+                        disabled={isSubmitting}
+                      />
+                      {fieldErrors.contactPhone ? (
+                        <span className="form-error">{fieldErrors.contactPhone}</span>
+                      ) : null}
+                    </div>
                   </div>
                 </div>
-              ) : null}
+              </>
+            ) : null}
 
-              <div className="report-form__actions">
-                <Button
-                  to="/dashboard"
-                  variant="outline"
-                  disabled={isSubmitting}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  variant={isFound ? 'accent' : 'primary'}
-                  size="lg"
-                  disabled={isSubmitting}
-                >
-                  {isSubmitting ? (
-                    <>
-                      <span className="spinner" aria-hidden="true" />
-                      {uploadProgress < 100 ? 'Uploading...' : 'Analyzing photo...'}
-                    </>
-                  ) : isFound ? (
-                    'Publish found report'
-                  ) : (
-                    'Publish lost report'
-                  )}
-                </Button>
+            {isSubmitting ? (
+              <div className="progress-box" aria-live="polite">
+                <div className="upload-progress" aria-label="Upload progress">
+                  <div
+                    className="upload-progress__fill"
+                    style={{ width: `${Math.max(uploadProgress, 8)}%` }}
+                  />
+                </div>
+                <span className="form-hint">
+                  {uploadProgress < 100
+                    ? `Uploading photo (${uploadProgress}%)...`
+                    : 'Analyzing image and checking for matches...'}
+                </span>
               </div>
-            </form>
-          </div>
+            ) : null}
+
+            <div className="report-form__actions">
+              <Button
+                to="/dashboard"
+                variant="outline"
+                disabled={isSubmitting}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant={isFound ? 'secondary' : 'primary'}
+                size="lg"
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? (
+                  <>
+                    <span className="spinner" aria-hidden="true" />
+                    {uploadProgress < 100 ? 'Uploading...' : 'Submitting...'}
+                  </>
+                ) : isFound ? (
+                  'Submit found report'
+                ) : (
+                  'Submit lost report'
+                )}
+              </Button>
+            </div>
+          </form>
         </div>
       </div>
-    </section>
+    </div>
   );
 }

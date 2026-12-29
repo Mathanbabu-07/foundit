@@ -30,3 +30,12 @@ export const uploadSingleImage = multer({
     files: 1,
   },
 }).single('image');
+
+export const uploadOptionalClaimImage = multer({
+  storage,
+  fileFilter,
+  limits: {
+    fileSize: env.uploadMaxBytes,
+    files: 1,
+  },
+}).single('image');

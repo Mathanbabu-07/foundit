@@ -1,18 +1,17 @@
 import Button from './Button.jsx';
-import { AlertCircleIcon, SparkIcon } from './Icons.jsx';
-import '../pages/Items.css';
+import { SparkIcon } from './Icons.jsx';
+import Badge from './ui/Badge.jsx';
 
 const STATUS_META = {
-  COMPLETED: { label: 'Completed', className: 'ai-status--completed' },
-  PENDING: { label: 'Pending', className: 'ai-status--pending' },
-  FAILED: { label: 'Failed', className: 'ai-status--failed' },
+  COMPLETED: { label: 'Analysis completed', tone: 'teal' },
+  PENDING: { label: 'Analyzing image', tone: 'amber' },
+  FAILED: { label: 'Analysis unavailable', tone: 'neutral' },
 };
 
 export default function AiAttributesPanel({
   item,
   isOwner = false,
   isAnalyzing = false,
-  analysisError = '',
   onRetry,
 }) {
   if (!item) return null;
@@ -23,33 +22,24 @@ export default function AiAttributesPanel({
   const hasAttrs = Boolean(attrs && attrs.description);
 
   return (
-    <section className="ai-panel" aria-label="AI Identified Details">
+    <section className="ai-panel" aria-label="AI-identified details">
       <div className="ai-panel__header">
         <div className="ai-panel__title-group">
           <span className="ai-panel__icon" aria-hidden="true">
-            <SparkIcon size={17} />
+            <SparkIcon size={15} />
           </span>
-          <h2 className="ai-panel__title">AI Identified Details</h2>
+          <h2 className="ai-panel__title">AI-identified details</h2>
         </div>
 
-        <span className={`ai-status ${statusMeta.className}`}>
-          {isAnalyzing ? 'Analyzing...' : statusMeta.label}
-        </span>
+        <Badge tone={isAnalyzing ? 'amber' : statusMeta.tone}>
+          {isAnalyzing ? 'Analyzing image' : statusMeta.label}
+        </Badge>
       </div>
-
-      {analysisError ? (
-        <div className="notice notice--error" role="alert" style={{ marginBottom: 0 }}>
-          <div className="notice__content">
-            <AlertCircleIcon />
-            <span>{analysisError}</span>
-          </div>
-        </div>
-      ) : null}
 
       {isAnalyzing ? (
         <div className="ai-panel__loading" aria-live="polite">
           <span className="spinner spinner--dark" aria-hidden="true" />
-          <span>FoundIt is analyzing the photograph with Gemini Vision...</span>
+          <span>Analyzing image for helpful details...</span>
         </div>
       ) : hasAttrs ? (
         <>
@@ -57,12 +47,12 @@ export default function AiAttributesPanel({
 
           <dl className="ai-grid">
             <div>
-              <dt className="detail-meta__label">Item type</dt>
-              <dd className="detail-meta__value">{attrs.itemType || '—'}</dd>
+              <dt className="detail-meta__label">Identified item</dt>
+              <dd className="detail-meta__value">{attrs.itemType || 'Not identified'}</dd>
             </div>
             <div>
-              <dt className="detail-meta__label">AI category</dt>
-              <dd className="detail-meta__value">{attrs.category || '—'}</dd>
+              <dt className="detail-meta__label">Category</dt>
+              <dd className="detail-meta__value">{attrs.category || 'Not identified'}</dd>
             </div>
             <div>
               <dt className="detail-meta__label">Brand</dt>
@@ -73,55 +63,40 @@ export default function AiAttributesPanel({
             <div>
               <dt className="detail-meta__label">Colors</dt>
               <dd className="detail-meta__value">
-                {Array.isArray(attrs.color) && attrs.color.length > 0 ? (
-                  <div className="ai-tags">
-                    {attrs.color.map((color) => (
-                      <span key={color} className="ai-tag">
-                        {color}
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  'Not clearly visible'
-                )}
+                {Array.isArray(attrs.color) && attrs.color.length > 0
+                  ? attrs.color.join(', ')
+                  : 'Not clearly visible'}
               </dd>
             </div>
           </dl>
 
-          <div>
-            <span className="detail-meta__label">Visible special marks</span>
-            {Array.isArray(attrs.specialMarks) && attrs.specialMarks.length > 0 ? (
-              <div className="ai-tags" style={{ marginTop: '0.35rem' }}>
+          {Array.isArray(attrs.specialMarks) && attrs.specialMarks.length > 0 ? (
+            <div>
+              <span className="detail-meta__label">Visible features</span>
+              <ul className="feature-bullets">
                 {attrs.specialMarks.map((mark) => (
-                  <span key={mark} className="ai-tag ai-tag--mark">
-                    {mark}
-                  </span>
+                  <li key={mark}>{mark}</li>
                 ))}
-              </div>
-            ) : (
-              <p className="form-hint" style={{ marginTop: '0.2rem' }}>
-                None clearly visible in the photo.
-              </p>
-            )}
-          </div>
+              </ul>
+            </div>
+          ) : null}
         </>
       ) : (
         <p className="ai-panel__empty">
           {status === 'FAILED'
-            ? 'Your report is saved safely, but AI image analysis could not be completed. You can retry analysis below.'
-            : 'AI image analysis is pending for this photograph.'}
+            ? 'AI analysis is temporarily unavailable. Your report is still saved.'
+            : 'Image analysis is waiting to run for this report.'}
         </p>
       )}
 
       <p className="ai-disclaimer">
-        AI-generated details may be inaccurate. Always compare with the
-        photograph and the reporter&apos;s original description.
+        AI-generated information may not always be accurate.
       </p>
 
       {isOwner && typeof onRetry === 'function' ? (
-        <div className="ai-panel__actions">
+        <div>
           <Button
-            variant={status === 'COMPLETED' ? 'outline' : 'accent'}
+            variant="outline"
             size="sm"
             disabled={isAnalyzing}
             onClick={onRetry}
@@ -129,8 +104,8 @@ export default function AiAttributesPanel({
             {isAnalyzing
               ? 'Analyzing...'
               : status === 'COMPLETED'
-                ? 'Re-analyze photo'
-                : 'Retry AI analysis'}
+                ? 'Run analysis again'
+                : 'Retry analysis'}
           </Button>
         </div>
       ) : null}

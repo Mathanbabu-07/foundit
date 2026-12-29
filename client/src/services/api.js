@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { toUserFriendlyError } from '../utils/errorMessages.js';
 import { getStoredToken } from '../utils/tokenStorage.js';
 
 const baseURL =
@@ -12,7 +13,7 @@ export const setUnauthorizedHandler = (handler) => {
 
 const api = axios.create({
   baseURL,
-  timeout: 10000,
+  timeout: 12000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -27,7 +28,6 @@ api.interceptors.request.use(
       config.headers.Authorization = `Bearer ${token}`;
     }
 
-    // Allow browser/Axios to set multipart/form-data boundary automatically
     if (config.data instanceof FormData) {
       delete config.headers['Content-Type'];
     }
@@ -54,13 +54,8 @@ api.interceptors.response.use(
       onUnauthorizedHandler();
     }
 
-    const message =
-      error.response?.data?.message ||
-      (error.code === 'ECONNABORTED'
-        ? 'Request timed out while contacting the API.'
-        : 'Unable to reach the FoundIt backend server.');
-
-    const normalizedError = new Error(message);
+    const friendlyMessage = toUserFriendlyError(error);
+    const normalizedError = new Error(friendlyMessage);
     normalizedError.status = status;
     normalizedError.details = error.response?.data?.details;
     normalizedError.cause = error;

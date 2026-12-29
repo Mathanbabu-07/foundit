@@ -34,8 +34,10 @@ const hasValidImageSignature = (buffer, mimeType) => {
   return false;
 };
 
-export const uploadImageBuffer = (file) =>
+export const uploadImageBuffer = (file, options = {}) =>
   new Promise((resolve, reject) => {
+    const folder = options.folder || UPLOAD_FOLDER;
+
     if (!file?.buffer) {
       return reject(new ApiError(400, 'An item photograph is required.'));
     }
@@ -60,7 +62,7 @@ export const uploadImageBuffer = (file) =>
 
     const stream = cloudinary.uploader.upload_stream(
       {
-        folder: UPLOAD_FOLDER,
+        folder,
         resource_type: 'image',
         allowed_formats: ['jpg', 'jpeg', 'png', 'webp'],
       },
